@@ -24,6 +24,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.Socket;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.apache.commons.io.IOUtils;
 
@@ -153,10 +155,15 @@ public class RequestProcessor implements Runnable {
          requestedPath = requestedPath.substring(1);
       }
 
-      final File file = new File(baseDir, requestedPath).getCanonicalFile();
-      final String basePath = baseDir.getPath();
-      final String filePath = file.getPath();
-      final boolean isWithinBaseDir = filePath.equals(basePath) || filePath.startsWith(basePath + File.separator);
+      if (requestedPath.indexOf('\0') >= 0 || requestedPath.contains("..") || requestedPath.startsWith("/") || requestedPath.startsWith("\\")) {
+         new PrintStream(outputStream).println("404");
+         return;
+      }
+
+      final Path basePath = baseDir.toPath().toRealPath();
+      final Path resolvedPath = basePath.resolve(Paths.get(requestedPath)).normalize();
+      final File file = resolvedPath.toFile();
+      final boolean isWithinBaseDir = resolvedPath.startsWith(basePath);
 
       if (isWithinBaseDir && file.exists() && file.isFile()) {
          IOUtils.copy(new FileInputStream(file), outputStream);
