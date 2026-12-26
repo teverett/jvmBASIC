@@ -24,8 +24,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.Socket;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import org.apache.commons.io.IOUtils;
 
@@ -143,29 +141,36 @@ public class RequestProcessor implements Runnable {
    }
 
    /**
+    * sanitize context path so it can only resolve under the configured base directory
+    */
+   private String sanitizeContextPath(String contextPath) {
+      if (null == contextPath) {
+         return null;
+      }
+      String sanitized = contextPath.trim();
+      while (sanitized.startsWith("/") || sanitized.startsWith("\\")) {
+         sanitized = sanitized.substring(1);
+      }
+      if ((sanitized.length() == 0) || sanitized.contains("..") || sanitized.indexOf('\0') >= 0) {
+         return null;
+      }
+      return sanitized;
+   }
+
+   /**
     * return static content
     */
    private void returnStaticFile(String contextPath, OutputStream outputStream) throws Exception {
-      final File baseDir = new File(serverConfiguration.getSourceDir()).getCanonicalFile();
-      String requestedPath = contextPath;
-      if (null == requestedPath) {
-         requestedPath = "";
-      }
-      while (requestedPath.startsWith("/") || requestedPath.startsWith("\\")) {
-         requestedPath = requestedPath.substring(1);
-      }
-
-      if (requestedPath.indexOf('\0') >= 0 || requestedPath.contains("..") || requestedPath.startsWith("/") || requestedPath.startsWith("\\")) {
+      final String sanitizedContextPath = sanitizeContextPath(contextPath);
+      if (null == sanitizedContextPath) {
          new PrintStream(outputStream).println("404");
          return;
       }
-
-      final Path basePath = baseDir.toPath().toRealPath();
-      final Path resolvedPath = basePath.resolve(Paths.get(requestedPath)).normalize();
-      final File file = resolvedPath.toFile();
-      final boolean isWithinBaseDir = resolvedPath.startsWith(basePath);
-
-      if (isWithinBaseDir && file.exists() && file.isFile()) {
+      final File baseDir = new File(serverConfiguration.getSourceDir()).getCanonicalFile();
+      final File file = new File(baseDir, sanitizedContextPath).getCanonicalFile();
+      final String basePath = baseDir.getPath();
+      final String filePath = file.getPath();
+      if ((filePath.equals(basePath) || filePath.startsWith(basePath + File.separator)) && file.exists() && file.isFile()) {
          IOUtils.copy(new FileInputStream(file), outputStream);
       } else {
          new PrintStream(outputStream).println("404");
