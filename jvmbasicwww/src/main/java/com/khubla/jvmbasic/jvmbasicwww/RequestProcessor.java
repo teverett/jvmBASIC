@@ -141,11 +141,36 @@ public class RequestProcessor implements Runnable {
    }
 
    /**
+    * sanitize context path so it can only resolve under the configured base directory
+    */
+   private String sanitizeContextPath(String contextPath) {
+      if (null == contextPath) {
+         return null;
+      }
+      String sanitized = contextPath.trim();
+      while (sanitized.startsWith("/") || sanitized.startsWith("\\")) {
+         sanitized = sanitized.substring(1);
+      }
+      if ((sanitized.length() == 0) || sanitized.contains("..") || sanitized.indexOf('\0') >= 0) {
+         return null;
+      }
+      return sanitized;
+   }
+
+   /**
     * return static content
     */
    private void returnStaticFile(String contextPath, OutputStream outputStream) throws Exception {
-      final File file = new File(serverConfiguration.getSourceDir() + "/" + contextPath);
-      if (file.exists()) {
+      final String sanitizedContextPath = sanitizeContextPath(contextPath);
+      if (null == sanitizedContextPath) {
+         new PrintStream(outputStream).println("404");
+         return;
+      }
+      final File baseDir = new File(serverConfiguration.getSourceDir()).getCanonicalFile();
+      final File file = new File(baseDir, sanitizedContextPath).getCanonicalFile();
+      final String basePath = baseDir.getPath();
+      final String filePath = file.getPath();
+      if ((filePath.equals(basePath) || filePath.startsWith(basePath + File.separator)) && file.exists() && file.isFile()) {
          IOUtils.copy(new FileInputStream(file), outputStream);
       } else {
          new PrintStream(outputStream).println("404");
